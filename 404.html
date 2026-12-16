@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>ExamTrack &mdash; Redirecting</title>
+    <script>
+      (function () {
+        var fullPath = window.location.pathname + window.location.search + window.location.hash;
+        try {
+          window.sessionStorage.setItem('__examtrack_spa_redirect__', fullPath);
+        } catch (e) {}
+        var segs = window.location.pathname.split('/').filter(Boolean);
+        var base = segs.length > 0 && segs[0] === 'exam-track' ? '/exam-track/' : '/';
+        window.location.replace(base);
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>
