@@ -1,0 +1,303 @@
+/* Global Layout & Component Refinements */
+
+html,
+body {
+  min-height: 100%;
+  background-color: var(--exam-bg-canvas);
+  color: var(--exam-text-primary);
+  font-family: var(--exam-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.font-heading {
+  font-family: var(--exam-font-heading);
+  letter-spacing: -0.015em;
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-main {
+  flex: 1 0 auto;
+}
+
+/* Institutional Navigation Bar */
+.app-navbar {
+  background-color: var(--exam-navy-900);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--exam-shadow-sm);
+}
+
+.app-navbar .navbar-brand {
+  font-family: var(--exam-font-heading);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.app-navbar .nav-link {
+  color: rgba(255, 255, 255, 0.8);
+  font-weight: 500;
+  border-radius: var(--exam-radius-sm);
+  padding: 0.45rem 0.85rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.app-navbar .nav-link:hover,
+.app-navbar .nav-link.active {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  border: 1px solid rgba(147, 197, 253, 0.4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 1.05rem;
+}
+
+/* Hero Banner */
+.hero-surface {
+  background: linear-gradient(135deg, var(--exam-navy-950) 0%, var(--exam-navy-900) 55%, var(--exam-navy-800) 100%);
+  color: #ffffff;
+  border-radius: var(--exam-radius-lg);
+  box-shadow: var(--exam-shadow-lg);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.25), transparent 55%);
+  pointer-events: none;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Cards & Surfaces */
+.surface-card {
+  background-color: var(--exam-bg-surface);
+  border: 1px solid var(--exam-border);
+  border-radius: var(--exam-radius-md);
+  box-shadow: var(--exam-shadow-sm);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.surface-card-hover:hover {
+  box-shadow: var(--exam-shadow-md);
+  border-color: var(--exam-border-strong);
+  transform: translateY(-2px);
+}
+
+.icon-tile {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.icon-tile-primary {
+  background-color: var(--exam-primary-soft);
+  color: var(--exam-primary);
+}
+
+.icon-tile-emerald {
+  background-color: var(--exam-emerald-soft);
+  color: var(--exam-emerald);
+}
+
+.icon-tile-slate {
+  background-color: #f1f5f9;
+  color: var(--exam-navy-900);
+}
+
+/* Table Refinement */
+.table-clean > :not(caption) > * > * {
+  padding: 0.85rem 1rem;
+  border-bottom-color: var(--exam-border);
+  vertical-align: middle;
+}
+
+.table-clean thead th {
+  background-color: var(--exam-bg-subtle);
+  color: var(--exam-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Footer */
+.app-footer {
+  background-color: var(--exam-bg-surface);
+  border-top: 1px solid var(--exam-border);
+  color: var(--exam-text-secondary);
+  font-size: 0.875rem;
+}
+
+/* Admin Sidebar Shell */
+.admin-sidebar {
+  background-color: var(--exam-bg-surface);
+  border: 1px solid var(--exam-border);
+  border-radius: var(--exam-radius-md);
+  box-shadow: var(--exam-shadow-sm);
+}
+
+.admin-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--exam-radius-sm);
+  color: var(--exam-text-secondary);
+  text-decoration: none;
+  font-weight: 500;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.admin-nav-link:hover {
+  background-color: var(--exam-bg-subtle);
+  color: var(--exam-navy-900);
+}
+
+.admin-nav-link.active {
+  background-color: var(--exam-primary-soft);
+  color: var(--exam-primary);
+  font-weight: 600;
+}
+
+.admin-nav-disabled {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.9rem;
+  color: var(--exam-text-muted);
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+/* Distraction-Free Online Examination Interface */
+.exam-header-bar {
+  background-color: var(--exam-navy-900);
+  color: #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.exam-option-card {
+  border: 1.5px solid var(--exam-border);
+  border-radius: var(--exam-radius-sm);
+  background-color: #ffffff;
+  padding: 0.9rem 1rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  text-align: left;
+  width: 100%;
+}
+
+.exam-option-card:hover {
+  border-color: var(--exam-primary);
+  background-color: var(--exam-bg-subtle);
+}
+
+.exam-option-card.selected {
+  border-color: var(--exam-primary);
+  background-color: var(--exam-primary-soft);
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.14);
+}
+
+.exam-option-letter {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.85rem;
+  border: 1.5px solid var(--exam-border-strong);
+  background-color: #ffffff;
+  color: var(--exam-text-primary);
+  flex-shrink: 0;
+}
+
+.exam-option-card.selected .exam-option-letter {
+  background-color: var(--exam-primary);
+  border-color: var(--exam-primary);
+  color: #ffffff;
+}
+
+.exam-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.exam-nav-btn {
+  height: 38px;
+  border-radius: 0.45rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+  border: 1.5px solid var(--exam-border-strong);
+  background-color: #ffffff;
+  color: var(--exam-text-secondary);
+  transition: transform 0.1s ease, border-color 0.15s ease;
+}
+
+.exam-nav-btn.answered {
+  background-color: #ecfdf5;
+  border-color: #059669;
+  color: #065f46;
+}
+
+.exam-nav-btn.marked {
+  background-color: #fffbeb;
+  border-color: #d97706;
+  color: #92400e;
+}
+
+.exam-nav-btn.current {
+  border-color: var(--exam-primary);
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.25);
+  font-weight: 700;
+}
+
+/* Focus Accessibility */
+.btn:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--exam-primary);
+  outline-offset: 2px;
+}
+
+/* Additive Exam Security Surface */
+.exam-secure-surface {
+  user-select: none;
+  -webkit-user-select: none;
+}

@@ -1,0 +1,45 @@
+/* Design Tokens & Bootstrap 5 Theme Overrides
+ * Academic palette: Deep Navy + Royal Indigo + Emerald Teal on Crisp Slate
+ */
+
+:root {
+  /* Brand Colors */
+  --exam-navy-950: #091a2c;
+  --exam-navy-900: #0f2942;
+  --exam-navy-800: #163a5c;
+  --exam-primary: #1d4ed8;
+  --exam-primary-hover: #1e40af;
+  --exam-primary-soft: #eff6ff;
+  --exam-emerald: #0f766e;
+  --exam-emerald-soft: #f0fdfa;
+
+  /* Neutral Surfaces & Borders */
+  --exam-bg-canvas: #f4f7fb;
+  --exam-bg-surface: #ffffff;
+  --exam-bg-subtle: #f8fafc;
+  --exam-border: #e2e8f0;
+  --exam-border-strong: #cbd5e1;
+
+  /* Typography */
+  --exam-text-primary: #0f172a;
+  --exam-text-secondary: #475569;
+  --exam-text-muted: #64748b;
+  --exam-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --exam-font-heading: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Elevation & Shape */
+  --exam-radius-sm: 0.5rem;
+  --exam-radius-md: 0.75rem;
+  --exam-radius-lg: 1rem;
+  --exam-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --exam-shadow-md: 0 4px 16px rgba(15, 41, 66, 0.07);
+  --exam-shadow-lg: 0 12px 32px rgba(15, 41, 66, 0.1);
+
+  /* Bootstrap 5 Variable Overrides */
+  --bs-primary: #1d4ed8;
+  --bs-primary-rgb: 29, 78, 216;
+  --bs-body-bg: var(--exam-bg-canvas);
+  --bs-body-color: var(--exam-text-primary);
+  --bs-body-font-family: var(--exam-font-sans);
+  --bs-border-color: var(--exam-border);
+}
