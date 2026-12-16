@@ -15,6 +15,44 @@ function ensureSupabaseClient() {
 }
 
 /**
+ * Normalizes Supabase signup errors into clear, actionable messages without duplicating handling logic.
+ */
+function throwFormattedSignupError(
+  error,
+  { fallbackMessage = 'Registration failed. Please verify your details.', checkRollNumber = false } = {},
+) {
+  const message = error?.message || fallbackMessage;
+  const code = error?.code || '';
+  const combined = `${code} ${message}`;
+
+  // Built-in Supabase Auth mailer enforces strict hourly/IP limits unless email confirmation is disabled or Custom SMTP is configured.
+  if (
+    error?.status === 429 ||
+    /rate limit|over_email_send_rate_limit|over_request_rate_limit|too many requests|429/i.test(
+      combined,
+    )
+  ) {
+    throw new Error(
+      'Registration email rate limit exceeded on Supabase Auth. Administrator action: disable "Confirm email" under Supabase Authentication -> Providers -> Email (or configure Custom SMTP + higher Rate Limits).',
+    );
+  }
+
+  if (/already registered|already exists|email_exists|user_already_exists/i.test(combined)) {
+    const err = new Error('An account with this email address already exists.');
+    err.fieldErrors = { email: 'This Email Address is already registered.' };
+    throw err;
+  }
+
+  if (checkRollNumber && /roll_number|uq_students_roll_number_ci/i.test(combined)) {
+    const err = new Error('This Student Roll Number is already registered.');
+    err.fieldErrors = { rollNumber: 'This Student Roll Number is already registered.' };
+    throw err;
+  }
+
+  throw new Error(message);
+}
+
+/**
  * Checks whether a roll number and email are currently unused in public.students / staff_profiles.
  */
 export async function checkRegistrationAvailability({ rollNumber, email }) {
@@ -99,18 +137,10 @@ export async function registerStudent({ rollNumber, fullName, email, password })
   });
 
   if (error) {
-    const message = error.message || 'Registration failed. Please verify your details.';
-    if (/already registered|already exists/i.test(message)) {
-      const err = new Error('An account with this email address already exists.');
-      err.fieldErrors = { email: 'This Email Address is already registered.' };
-      throw err;
-    }
-    if (/roll_number|uq_students_roll_number_ci/i.test(message)) {
-      const err = new Error('This Student Roll Number is already registered.');
-      err.fieldErrors = { rollNumber: 'This Student Roll Number is already registered.' };
-      throw err;
-    }
-    throw new Error(message);
+    throwFormattedSignupError(error, {
+      fallbackMessage: 'Registration failed. Please verify your details.',
+      checkRollNumber: true,
+    });
   }
 
   if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
@@ -183,13 +213,10 @@ export async function registerStaffRequest({
   });
 
   if (error) {
-    const message = error.message || 'Faculty registration failed.';
-    if (/already registered|already exists/i.test(message)) {
-      const err = new Error('An account with this email address already exists.');
-      err.fieldErrors = { email: 'This Email Address is already registered.' };
-      throw err;
-    }
-    throw new Error(message);
+    throwFormattedSignupError(error, {
+      fallbackMessage: 'Faculty registration failed.',
+      checkRollNumber: false,
+    });
   }
 
   if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
