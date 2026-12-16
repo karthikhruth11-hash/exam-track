@@ -1,138 +1,16 @@
-import { supabase } from '@/lib/supabaseClient';
+import {
+  checkBackendHealthStatus,
+  ensureSupabaseClient,
+  invokeBackendEndpoint,
+} from '@/services/aiBackendClient';
 
-function ensureSupabaseClient() {
-  if (!supabase) {
-    throw new Error('Supabase client is not configured.');
-  }
-  return supabase;
-}
-
-async function getAccessToken() {
-  const client = ensureSupabaseClient();
-  const { data, error } = await client.auth.getSession();
-  if (error || !data?.session?.access_token) {
-    throw new Error('Active authenticated session required.');
-  }
-  return data.session.access_token;
-}
-
-/**
- * Invokes an AI backend endpoint seamlessly across:
- * 1) Local Node server (/api/* via Vite proxy) or Vercel Serverless API (/api/*)
- * 2) Supabase Edge Functions fallback (supabase.functions.invoke)
- */
-async function invokeAiBackend(endpointName, payload) {
-  const client = ensureSupabaseClient();
-  const token = await getAccessToken();
-
-  let apiReachable = false;
-  let apiFailureReason = null;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 180000);
-
-  try {
-    const res = await fetch(`/api/${endpointName}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(payload || {}),
-      signal: controller.signal,
-    });
-
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      apiReachable = true;
-      const json = await res.json();
-      if (!res.ok || json?.ok === false) {
-        throw new Error(json?.error || `AI endpoint error (HTTP ${res.status}).`);
-      }
-      return json?.data ?? json;
-    }
-
-    if (res.status === 404) {
-      // Static deploy without /api routes: leave apiFailureReason null for Edge Function fallback
-    } else if (res.status === 502 || res.status === 503 || res.status === 504) {
-      apiFailureReason = `Local/API AI server is unreachable or restarting for /api/${endpointName} (HTTP ${res.status}). Ensure "npm run ai:server" is running and try again.`;
-    } else {
-      apiReachable = true;
-      throw new Error(`Unexpected response from /api/${endpointName} (HTTP ${res.status}).`);
-    }
-  } catch (err) {
-    if (apiReachable) {
-      throw err;
-    }
-    if (err?.name === 'AbortError') {
-      apiFailureReason = `AI request to /api/${endpointName} timed out after 180 seconds. If uploading a large PDF, upload it into the Subject PDF Library first or use a smaller file.`;
-    } else {
-      apiFailureReason = `Connection to /api/${endpointName} was interrupted (${err?.message || 'network reset'}). Ensure "npm run ai:server" is running and retry.`;
-    }
-  } finally {
-    clearTimeout(timeoutId);
-  }
-
-  const { data: edgeData, error: edgeErr } = await client.functions.invoke(endpointName, {
-    body: payload || {},
-  });
-
-  if (edgeErr) {
-    if (apiFailureReason) {
-      throw new Error(apiFailureReason);
-    }
-    throw new Error(
-      edgeErr.message ||
-        `AI backend (${endpointName}) is not running yet. Start the local AI server with "npm run ai:server" (and configure GEMINI_API_KEY or OPENAI_API_KEY in .env.server) or deploy Supabase Edge Functions.`,
-    );
-  }
-
-  if (edgeData?.ok === false) {
-    throw new Error(edgeData.error || 'AI Edge Function returned an error.');
-  }
-
-  return edgeData?.data ?? edgeData;
-}
+const invokeAiBackend = (endpointName, payload) => invokeBackendEndpoint(endpointName, payload);
 
 /**
  * Checks whether local/Vercel /api/ai-health or Supabase Edge Function ai-health has an active AI provider key.
  */
-export async function checkAiBackendHealth() {
-  const client = ensureSupabaseClient();
-  const token = await getAccessToken();
-
-  try {
-    const res = await fetch('/api/ai-health', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      const json = await res.json();
-      if (res.ok && json?.ok) {
-        return { reachable: true, ...json };
-      }
-    }
-  } catch {
-    // Ignore and check Supabase Edge Function fallback cleanly
-  }
-
-  try {
-    const { data, error } = await client.functions.invoke('ai-health', { body: {} });
-    if (!error && data?.ok) {
-      return { reachable: true, ...data };
-    }
-  } catch {
-    // Neither backend reachable yet
-  }
-
-  return {
-    reachable: false,
-    ready: false,
-    hasGemini: false,
-    hasGroq: false,
-    hasOpenAi: false,
-    hasOllama: false,
-    runtime: 'none',
-  };
+export function checkAiBackendHealth() {
+  return checkBackendHealthStatus();
 }
 
 function readFileAsBase64(file) {

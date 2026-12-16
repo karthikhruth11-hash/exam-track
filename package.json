@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-full.mjs",
+    "dev:vite": "vite",
     "ai:server": "node server/ai-server.mjs",
     "build": "vite build",
     "build:gh-pages": "node scripts/build-gh-pages.mjs",

@@ -1,11 +1,7 @@
-import { supabase } from '@/lib/supabaseClient';
-
-function ensureSupabaseClient() {
-  if (!supabase) {
-    throw new Error('Supabase client is not configured.');
-  }
-  return supabase;
-}
+import {
+  ensureSupabaseClient,
+  invokeBackendEndpoint,
+} from '@/services/aiBackendClient';
 
 export function isMissingSecurityMigrationError(err) {
   const msg = String(err?.message || err || '');
@@ -219,40 +215,13 @@ export async function verifyQuestionAccessOnServer({ attemptId, questionId }) {
 }
 
 /**
- * Triggers server-side AI Behavioral Security Analysis (/api/ai-security-analyzer)
+ * Triggers server-side AI Behavioral Security Analysis (/api/ai-security-analyzer or Edge Function fallback)
  * strictly for administrator support (never alters exam status or accuses candidates automatically).
  */
-export async function analyzeAttemptBehaviorOnServer({ attemptId, includeAiNarrative = true }) {
-  const client = ensureSupabaseClient();
-  const { data: sessionData } = await client.auth.getSession();
-  const token = sessionData?.session?.access_token;
-  if (!token) {
-    throw new Error('Administrator authentication token is required.');
-  }
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 35000);
-
-  try {
-    const res = await fetch('/api/ai-security-analyzer', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ attemptId, includeAiNarrative }),
-      signal: controller.signal,
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      const json = await res.json();
-      if (!res.ok || json?.ok === false) {
-        throw new Error(json?.error || `Security AI Analyzer returned HTTP ${res.status}.`);
-      }
-      return json?.data ?? json;
-    }
-    throw new Error(`Security AI Analyzer endpoint returned HTTP ${res.status}.`);
-  } finally {
-    clearTimeout(timeoutId);
-  }
+export function analyzeAttemptBehaviorOnServer({ attemptId, includeAiNarrative = true }) {
+  return invokeBackendEndpoint(
+    'ai-security-analyzer',
+    { attemptId, includeAiNarrative },
+    { timeoutMs: 35000 },
+  );
 }
