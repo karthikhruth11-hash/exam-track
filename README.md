@@ -2,6 +2,8 @@
 
 A production-ready college examination and student progress tracking platform built with **React.js + Vite**, **Bootstrap 5**, **Recharts**, and **Supabase (PostgreSQL, Authentication, Row Level Security, and Server-Side RPCs)**.
 
+> **Database migration in progress:** a server-only MongoDB Atlas connection is being introduced for the staged backend migration. The existing application still uses Supabase for its current data and authentication flows; do not remove Supabase configuration or migrations until those flows have been ported and the data migration has been completed.
+
 ## Implemented Modules (Phases 1–12)
 
 - **Student Registration & Verification**: Unique Roll Number and Email validation, Supabase Auth, `pending_approval` account gating, and administrator verification workflow (`approve`, `reject`, `suspend`, `reactivate`).
@@ -48,10 +50,13 @@ Execute migrations in order from `supabase/migrations/`:
 17. `015_dynamic_exam_security_protocol.sql`
 18. `016_enterprise_exam_security_phase2.sql`
 19. `017_auto_approve_student_accounts.sql`
+20. `018_admin_user_lifecycle_security.sql`
 
 ## Optional AI Backend Environment Variables (`.env.server`)
 
 AI API keys are strictly server-side (never use `VITE_` prefixes). Copy `.env.server.example` to `.env.server` for local backend execution, or add the same variables in Supabase Edge Function Secrets / Vercel Environment Variables:
+
+The Atlas connection is server-only. Configure `MONGODB_URI` and `MONGODB_DATABASE` in `.env.server` locally and in the backend deployment environment. Never expose the Atlas URI through a `VITE_` variable or commit it. The current Supabase-backed features remain active during the migration.
 
 - `GEMINI_API_KEY` (Google AI Studio / Gemini; supports LLM generation, Google Search grounding, and PDF/image OCR)
 - `GROQ_API_KEY` / `GROQ_MODEL` (Groq ultra-fast inference)

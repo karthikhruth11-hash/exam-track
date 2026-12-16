@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { getManualSessionToken } from '@/lib/manualSessionStorage';
 
 const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
 const rawSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
@@ -53,13 +54,24 @@ export function getSupabaseConfigStatus() {
  * Shared Supabase browser client.
  * Returns null in Phase 1 until VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are added in Phase 2.
  */
+function manualAuthAwareFetch(input, init = {}) {
+  const token = getManualSessionToken();
+  const headers = new Headers(init?.headers || {});
+  headers.delete('X-Client-Info');
+  headers.set('x-client-info', token ? `examtrack-web/2.0;session=${token}` : 'examtrack-web/2.0');
+  return fetch(input, { ...init, headers });
+}
+
 export const supabase =
   isValidHttpUrl(rawSupabaseUrl) && isValidAnonKey(rawSupabaseAnonKey)
     ? createClient(rawSupabaseUrl, rawSupabaseAnonKey, {
         auth: {
-          autoRefreshToken: true,
-          persistSession: true,
-          detectSessionInUrl: true,
+          autoRefreshToken: false,
+          persistSession: false,
+          detectSessionInUrl: false,
+        },
+        global: {
+          fetch: manualAuthAwareFetch,
         },
       })
     : null;

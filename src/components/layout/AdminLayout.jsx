@@ -51,6 +51,19 @@ export function AdminLayout({ children }) {
               </NavLink>
             ))}
 
+            {role === 'super_admin' || role === 'admin' ? (
+              <NavLink
+                to="/admin/users"
+                className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}
+              >
+                <span>
+                  <i className="bi bi-person-gear me-2" aria-hidden="true" />
+                  User Management
+                </span>
+                <i className="bi bi-chevron-right small opacity-50" aria-hidden="true" />
+              </NavLink>
+            ) : null}
+
             {role === 'super_admin' ? (
               <NavLink
                 to="/admin/access"

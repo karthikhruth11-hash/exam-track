@@ -9,6 +9,11 @@
 ALTER TABLE public.students
   ALTER COLUMN status SET DEFAULT 'approved';
 
+-- 1b. Confirm any previously registered unconfirmed accounts so no existing student is blocked
+UPDATE auth.users
+SET email_confirmed_at = COALESCE(email_confirmed_at, now())
+WHERE email_confirmed_at IS NULL;
+
 -- 2. Approve all existing student accounts currently in 'pending_approval'
 UPDATE public.students
 SET

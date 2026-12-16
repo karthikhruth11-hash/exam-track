@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { SecurityAuditLogger } from '@/security/SecurityAuditLogger';
@@ -11,8 +11,16 @@ import { validateLoginForm } from '@/utils/validators';
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { loading: authLoading, isAuthenticated, role, refreshProfile } = useAuth();
+  const {
+    loading: authLoading,
+    isAuthenticated,
+    role,
+    refreshProfile,
+    sessionNotice,
+    clearSessionNotice,
+  } = useAuth();
 
+  const submitLockRef = useRef(false);
   const [formValues, setFormValues] = useState({ email: '', password: '' });
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -40,11 +48,21 @@ export function LoginPage() {
     if (serverError) {
       setServerError('');
     }
+    if (sessionNotice) {
+      clearSessionNotice();
+    }
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submitLockRef.current || submitting) {
+      return;
+    }
+
     setServerError('');
+    if (sessionNotice) {
+      clearSessionNotice();
+    }
 
     const validation = validateLoginForm(formValues);
     if (!validation.isValid) {
@@ -52,6 +70,7 @@ export function LoginPage() {
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
       const authResult = await signInWithEmail(formValues);
@@ -86,6 +105,7 @@ export function LoginPage() {
       setServerError(error.message || 'Sign in failed. Please check your credentials.');
     } finally {
       setSubmitting(false);
+      submitLockRef.current = false;
     }
   }
 
@@ -99,9 +119,16 @@ export function LoginPage() {
             </div>
             <h1 className="h4 fw-bold mb-1">Student Portal Sign In</h1>
             <p className="text-secondary small mb-0">
-              Sign in with your registered email address and password.
+              Sign in with your college Roll Number or registered Email Address and password.
             </p>
           </div>
+
+          {sessionNotice ? (
+            <div className="alert alert-warning d-flex align-items-start gap-2" role="alert">
+              <i className="bi bi-shield-exclamation mt-1" aria-hidden="true" />
+              <div>{sessionNotice}</div>
+            </div>
+          ) : null}
 
           {serverError ? (
             <div className="alert alert-danger d-flex align-items-start gap-2" role="alert">
@@ -113,17 +140,17 @@ export function LoginPage() {
           <form onSubmit={handleSubmit} noValidate>
             <div className="mb-3">
               <label htmlFor="loginEmail" className="form-label fw-semibold">
-                Email Address
+                Roll Number or Email Address
               </label>
               <input
                 id="loginEmail"
                 name="email"
-                type="email"
+                type="text"
                 className={`form-control ${fieldErrors.email ? 'is-invalid' : ''}`}
-                placeholder="student@college.edu"
+                placeholder="e.g., 24G01A3124 or student@college.edu"
                 value={formValues.email}
                 onChange={handleChange}
-                autoComplete="email"
+                autoComplete="username"
                 disabled={submitting}
                 required
               />
@@ -132,10 +159,15 @@ export function LoginPage() {
               ) : null}
             </div>
 
-            <div className="mb-4">
-              <label htmlFor="loginPassword" className="form-label fw-semibold">
-                Password
-              </label>
+            <div className="mb-3">
+              <div className="d-flex justify-content-between align-items-center mb-1">
+                <label htmlFor="loginPassword" className="form-label fw-semibold mb-0">
+                  Password
+                </label>
+                <Link to="/forgot-password" className="small text-decoration-none fw-semibold">
+                  Forgot password?
+                </Link>
+              </div>
               <div className="input-group has-validation">
                 <input
                   id="loginPassword"

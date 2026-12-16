@@ -1,3 +1,4 @@
+import { getManualSessionToken } from '@/lib/manualSessionStorage';
 import { supabase } from '@/lib/supabaseClient';
 
 const RAW_AI_API_BASE = (import.meta.env.VITE_AI_API_BASE || '').trim().replace(/\/+$/, '');
@@ -10,16 +11,63 @@ export function ensureSupabaseClient() {
 }
 
 export async function getAccessToken() {
-  const client = ensureSupabaseClient();
-  const { data, error } = await client.auth.getSession();
-  if (error || !data?.session?.access_token) {
+  const token = getManualSessionToken();
+  if (!token) {
     throw new Error('Active authenticated session required.');
   }
-  return data.session.access_token;
+  return token;
 }
 
 function buildApiUrl(endpointName) {
   return RAW_AI_API_BASE ? `${RAW_AI_API_BASE}/api/${endpointName}` : `/api/${endpointName}`;
+}
+
+export async function tryInvokeApiRoute(
+  endpointName,
+  payload = {},
+  { timeoutMs = 20000, includeSession = false } = {},
+) {
+  const token = getManualSessionToken();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (includeSession && token) {
+      headers.Authorization = `Bearer ${token}`;
+      headers['x-client-info'] = `examtrack-web/2.0;session=${token}`;
+    }
+
+    const res = await fetch(buildApiUrl(endpointName), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload || {}),
+      signal: controller.signal,
+    });
+
+    if (res.status === 404) {
+      return { handled: false, data: null };
+    }
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return { handled: false, data: null };
+    }
+
+    const json = await res.json();
+    if (!res.ok || json?.ok === false) {
+      throw new Error(json?.error || `Backend endpoint error (HTTP ${res.status}).`);
+    }
+
+    return { handled: true, data: json?.data ?? json };
+  } catch (error) {
+    if (error instanceof Error && !['AbortError', 'TypeError'].includes(error.name)) {
+      throw error;
+    }
+    return { handled: false, data: null };
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 /**
@@ -46,6 +94,7 @@ export async function invokeBackendEndpoint(
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
+        'x-client-info': `examtrack-web/2.0;session=${token}`,
       },
       body: JSON.stringify(payload || {}),
       signal: controller.signal,
@@ -112,7 +161,10 @@ export async function checkBackendHealthStatus() {
 
   try {
     const res = await fetch(buildApiUrl('ai-health'), {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'x-client-info': `examtrack-web/2.0;session=${token}`,
+      },
     });
     const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {

@@ -21,7 +21,11 @@ Deno.serve(async (req: Request) => {
   const env: Record<string, string> = Deno.env.toObject();
 
   try {
-    const auth = await authenticateSupabaseCaller(req.headers.get('authorization'), env);
+    const auth = await authenticateSupabaseCaller(
+      req.headers.get('authorization'),
+      env,
+      req.headers.get('x-client-info') || '',
+    );
     const rest = createAuthedSupabaseClient(auth);
     await requireStaffCaller(rest);
     const summary = buildProviderHealthSummary(env);

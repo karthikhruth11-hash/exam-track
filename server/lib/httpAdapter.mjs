@@ -31,7 +31,11 @@ async function readJsonBody(req) {
   return JSON.parse(raw);
 }
 
-export function createVercelOrNodeHandler(workflowHandler, extraEnv = {}) {
+export function createVercelOrNodeHandler(
+  workflowHandler,
+  extraEnv = {},
+  { requireAuth = true } = {},
+) {
   return async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'authorization, x-client-info, apikey, content-type');
@@ -51,16 +55,25 @@ export function createVercelOrNodeHandler(workflowHandler, extraEnv = {}) {
     }
 
     const env = { ...process.env, ...extraEnv };
+    const authHeader = req.headers?.authorization || '';
+    const clientInfoHeader = req.headers?.['x-client-info'] || '';
 
     try {
-      const auth = await authenticateSupabaseCaller(req.headers?.authorization, env);
-      const rest = createAuthedSupabaseClient(auth);
       const body = await readJsonBody(req);
-      body.createdBy = auth.user.id;
+      let auth = null;
+      let rest = null;
+
+      if (requireAuth) {
+        auth = await authenticateSupabaseCaller(authHeader, env, clientInfoHeader);
+        rest = createAuthedSupabaseClient(auth);
+        body.createdBy = auth.user.id;
+      }
 
       const result = await workflowHandler({
         rest,
-        authHeader: req.headers?.authorization,
+        auth,
+        authHeader,
+        clientInfoHeader,
         env,
         body,
       });
@@ -75,7 +88,7 @@ export function createVercelOrNodeHandler(workflowHandler, extraEnv = {}) {
       res.end(
         JSON.stringify({
           ok: false,
-          error: err?.message || 'AI workflow error occurred.',
+          error: err?.message || 'Backend workflow error occurred.',
         }),
       );
     }

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import process from 'node:process';
+import { handleAdminUsersRequest } from '../supabase/functions/_shared/adminUsersWorkflow.mjs';
 import { buildProviderHealthSummary } from '../supabase/functions/_shared/aiProviderClient.mjs';
 import { handleAiAnswerMentorRequest } from '../supabase/functions/_shared/aiAnswerMentorWorkflow.mjs';
 import { handleAiQuizEngineRequest } from '../supabase/functions/_shared/aiQuizWorkflow.mjs';
@@ -47,6 +48,7 @@ const PORT = Number(process.env.AI_SERVER_PORT || 8787);
 const quizEngineHandler = createVercelOrNodeHandler(handleAiQuizEngineRequest);
 const answerMentorHandler = createVercelOrNodeHandler(handleAiAnswerMentorRequest);
 const securityAnalyzerHandler = createVercelOrNodeHandler(handleAiSecurityAnalyzerRequest);
+const adminUsersHandler = createVercelOrNodeHandler(handleAdminUsersRequest);
 
 const server = http.createServer(async (req, res) => {
   refreshServerEnv();
@@ -54,7 +56,11 @@ const server = http.createServer(async (req, res) => {
 
   if (urlPath === '/api/ai-health' && req.method === 'GET') {
     try {
-      const auth = await authenticateSupabaseCaller(req.headers?.authorization, process.env);
+      const auth = await authenticateSupabaseCaller(
+        req.headers?.authorization,
+        process.env,
+        req.headers?.['x-client-info'] || '',
+      );
       const rest = createAuthedSupabaseClient(auth);
       await requireStaffCaller(rest);
       const summary = buildProviderHealthSummary(process.env);
@@ -87,6 +93,11 @@ const server = http.createServer(async (req, res) => {
 
   if (urlPath === '/api/ai-security-analyzer') {
     await securityAnalyzerHandler(req, res);
+    return;
+  }
+
+  if (urlPath === '/api/admin-users') {
+    await adminUsersHandler(req, res);
     return;
   }
 

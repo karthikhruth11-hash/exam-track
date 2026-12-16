@@ -11,7 +11,14 @@ import { validateLoginForm } from '@/utils/validators';
 export function AdminLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { loading: authLoading, isAuthenticated, role, refreshProfile } = useAuth();
+  const {
+    loading: authLoading,
+    isAuthenticated,
+    role,
+    refreshProfile,
+    sessionNotice,
+    clearSessionNotice,
+  } = useAuth();
 
   const [formValues, setFormValues] = useState({ email: '', password: '' });
   const [fieldErrors, setFieldErrors] = useState({});
@@ -37,13 +44,19 @@ export function AdminLoginPage() {
     if (serverError) {
       setServerError('');
     }
+    if (sessionNotice) {
+      clearSessionNotice();
+    }
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     setServerError('');
+    if (sessionNotice) {
+      clearSessionNotice();
+    }
 
-    const validation = validateLoginForm(formValues);
+    const validation = validateLoginForm(formValues, 'Staff Email or Faculty ID');
     if (!validation.isValid) {
       setFieldErrors(validation.errors);
       return;
@@ -83,6 +96,13 @@ export function AdminLoginPage() {
             </p>
           </div>
 
+          {sessionNotice ? (
+            <div className="alert alert-warning d-flex align-items-start gap-2" role="alert">
+              <i className="bi bi-shield-exclamation mt-1" aria-hidden="true" />
+              <div>{sessionNotice}</div>
+            </div>
+          ) : null}
+
           {serverError ? (
             <div className="alert alert-danger d-flex align-items-start gap-2" role="alert">
               <i className="bi bi-shield-x mt-1" aria-hidden="true" />
@@ -93,17 +113,17 @@ export function AdminLoginPage() {
           <form onSubmit={handleSubmit} noValidate>
             <div className="mb-3">
               <label htmlFor="adminEmail" className="form-label fw-semibold">
-                Staff Email Address
+                Staff Email or Faculty ID
               </label>
               <input
                 id="adminEmail"
                 name="email"
-                type="email"
+                type="text"
                 className={`form-control ${fieldErrors.email ? 'is-invalid' : ''}`}
-                placeholder="admin@college.edu"
+                placeholder="admin@college.edu or FAC2026"
                 value={formValues.email}
                 onChange={handleChange}
-                autoComplete="email"
+                autoComplete="username"
                 disabled={submitting}
                 required
               />
@@ -113,9 +133,17 @@ export function AdminLoginPage() {
             </div>
 
             <div className="mb-4">
-              <label htmlFor="adminPassword" className="form-label fw-semibold">
-                Password
-              </label>
+              <div className="d-flex justify-content-between align-items-center mb-1">
+                <label htmlFor="adminPassword" className="form-label fw-semibold mb-0">
+                  Password
+                </label>
+                <Link
+                  to="/forgot-password?portal=admin"
+                  className="small text-decoration-none fw-semibold"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="input-group has-validation">
                 <input
                   id="adminPassword"
