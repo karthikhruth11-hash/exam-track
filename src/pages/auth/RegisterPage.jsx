@@ -89,7 +89,7 @@ export function RegisterPage() {
                   </p>
                 </div>
               </div>
-              <StatusBadge label="Pending Approval" variant="warning" icon="bi-hourglass-split" />
+              <StatusBadge label="Approved &amp; Active" variant="success" icon="bi-check-circle-fill" />
             </div>
 
             <div className="bg-light-subtle border rounded-3 p-3 mb-4">
@@ -104,8 +104,8 @@ export function RegisterPage() {
                 <dd className="col-sm-8 fw-semibold text-dark mb-0">{studentSummary.email}</dd>
 
                 <dt className="col-sm-4 text-secondary">Account Status</dt>
-                <dd className="col-sm-8 fw-semibold text-warning-emphasis mb-0">
-                  Pending Administrator Approval
+                <dd className="col-sm-8 fw-semibold text-success mb-0">
+                  Approved — Ready for Login
                 </dd>
               </dl>
             </div>
@@ -115,17 +115,16 @@ export function RegisterPage() {
                 <i className="bi bi-envelope-check mt-1" aria-hidden="true" />
                 <div>
                   <strong>Verify your email first:</strong> Check your inbox for the Supabase
-                  confirmation email, click the verification link, and then sign in. Your account
-                  will remain <strong>Pending Approval</strong> until an administrator approves it.
+                  confirmation email, click the verification link, and then sign in. No separate
+                  administrator approval is needed.
                 </div>
               </div>
             ) : (
-              <div className="alert alert-warning d-flex align-items-start gap-2 mb-4" role="alert">
-                <i className="bi bi-shield-lock mt-1" aria-hidden="true" />
+              <div className="alert alert-success d-flex align-items-start gap-2 mb-4" role="alert">
+                <i className="bi bi-check-circle-fill mt-1" aria-hidden="true" />
                 <div>
-                  <strong>Approval Required:</strong> You can view your verification status now,
-                  but examination access stays locked until a college administrator approves your
-                  account.
+                  <strong>Account Ready:</strong> Your student account is active immediately—no
+                  administrator approval is required before logging in or taking assigned exams.
                 </div>
               </div>
             )}
@@ -185,9 +184,9 @@ export function RegisterPage() {
             <li className="d-flex align-items-start gap-2">
               <i className="bi bi-3-circle-fill text-primary mt-1" aria-hidden="true" />
               <div>
-                <strong className="d-block text-dark">Administrator Verification</strong>
+                <strong className="d-block text-dark">Instant Portal Access</strong>
                 <span className="text-secondary">
-                  New accounts start in <strong>Pending Approval</strong> until approved by an admin.
+                  Student accounts are approved automatically upon registration for immediate login.
                 </span>
               </div>
             </li>

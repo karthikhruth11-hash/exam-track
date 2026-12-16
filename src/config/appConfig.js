@@ -16,7 +16,7 @@ export const CORE_CAPABILITIES = [
     id: 'verification',
     title: 'Student Registration & Verification',
     description:
-      'Students register with a unique college roll number and email. Accounts start in Pending Approval until verified by an administrator.',
+      'Students register with a unique college roll number and email for immediate verified student login and exam portal access.',
     icon: 'bi-person-check',
     tone: 'primary',
     phaseLabel: 'Phases 3–4',

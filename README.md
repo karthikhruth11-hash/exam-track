@@ -47,6 +47,7 @@ Execute migrations in order from `supabase/migrations/`:
 16. `014_ai_subject_pdf_library.sql`
 17. `015_dynamic_exam_security_protocol.sql`
 18. `016_enterprise_exam_security_phase2.sql`
+19. `017_auto_approve_student_accounts.sql`
 
 ## Optional AI Backend Environment Variables (`.env.server`)
 

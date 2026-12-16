@@ -99,7 +99,7 @@ export async function checkStaffRegistrationAvailability({ staffCode, email }) {
 }
 
 /**
- * Registers a new student using Supabase Auth and creates a Pending Approval profile via DB trigger.
+ * Registers a new student using Supabase Auth with immediate active student status via DB trigger.
  */
 export async function registerStudent({ rollNumber, fullName, email, password }) {
   const client = ensureSupabaseClient();
@@ -157,7 +157,7 @@ export async function registerStudent({ rollNumber, fullName, email, password })
       rollNumber: cleanRoll,
       fullName: cleanName,
       email: cleanEmail,
-      status: 'pending_approval',
+      status: 'approved',
     },
   };
 }
