@@ -4,7 +4,6 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { DEVELOPMENT_PHASES } from '@/config/appConfig';
 import { useAuth } from '@/hooks/useAuth';
-import { getSupabaseConfigStatus } from '@/lib/supabaseClient';
 import { checkDatabaseConnection, runStaffSecurityAudit } from '@/services/systemService';
 
 function testLocalStorageAvailability() {
@@ -29,7 +28,6 @@ export function SystemStatusPage() {
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [storageReady] = useState(() => testLocalStorageAvailability());
-  const supabaseStatus = getSupabaseConfigStatus();
   const [dbState, setDbState] = useState({
     loading: true,
     result: null,
@@ -54,7 +52,7 @@ export function SystemStatusPage() {
     } catch (err) {
       setSecAudit({
         loading: false,
-        error: err.message || 'Security audit RPC not available yet. Run SQL migration 012.',
+        error: err.message || 'Security audit RPC failed. Verify backend API connectivity.',
         report: null,
       });
     }
@@ -85,7 +83,7 @@ export function SystemStatusPage() {
 
   let dbBadge = 'Checking...';
   let dbVariant = 'info';
-  let dbDetail = 'Checking Supabase PostgreSQL connection...';
+  let dbDetail = 'Checking PostgreSQL Backend connection...';
   let dbPassed = false;
 
   if (!dbState.loading && dbResult) {
@@ -128,13 +126,13 @@ export function SystemStatusPage() {
       variant: storageReady ? 'success' : 'danger',
     },
     {
-      name: 'Supabase Environment (.env)',
-      detail: supabaseStatus.isConfigured
-        ? `Configured for host: ${supabaseStatus.maskedHost}`
-        : 'Copy .env.example to .env and add VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY',
-      passed: supabaseStatus.isConfigured,
-      badge: supabaseStatus.isConfigured ? 'Configured' : 'Not Set',
-      variant: supabaseStatus.isConfigured ? 'success' : 'warning',
+      name: 'Backend API & Database Runtime',
+      detail: dbResult?.connected
+        ? `Connected via /api (${dbResult.engine === 'vercel-neon-postgres' ? 'Vercel Neon PostgreSQL' : 'Local Database Engine'})`
+        : 'Backend API server is unreachable. Verify /api deployment or start locally with "npm run dev".',
+      passed: Boolean(dbResult?.connected),
+      badge: dbResult?.connected ? 'Connected' : 'Offline',
+      variant: dbResult?.connected ? 'success' : 'warning',
     },
     {
       name: 'PostgreSQL Schema & Question Sets',
@@ -152,7 +150,7 @@ export function SystemStatusPage() {
       <PageHeader
         eyebrow="Diagnostics & Database Verification"
         title="System Status & Implementation Roadmap"
-        description="Real-time checks of your local React environment, Supabase credentials, and PostgreSQL schema."
+        description="Real-time checks of your React environment, API runtime, and PostgreSQL schema."
         actions={
           <>
             <button
@@ -223,7 +221,7 @@ export function SystemStatusPage() {
               disabled={secAudit.loading}
             >
               <i className="bi bi-shield-check me-2" aria-hidden="true" />
-              {secAudit.loading ? 'Auditing PostgreSQL...' : 'Run Security Audit'}
+              {secAudit.loading ? 'Auditing Database...' : 'Run Security Audit'}
             </button>
           ) : (
             <StatusBadge label="Staff Sign-In for Live Audit" variant="neutral" icon="bi-shield-lock" />
@@ -242,7 +240,7 @@ export function SystemStatusPage() {
               >
                 <strong>
                   {secAudit.report.all_passed
-                    ? 'All PostgreSQL Security Checks Passed'
+                    ? 'All Backend Security Checks Passed'
                     : 'One or More Security Checks Require Attention'}
                 </strong>{' '}
                 &middot; Checked at {new Date(secAudit.report.checked_at).toLocaleString()}
@@ -277,8 +275,8 @@ export function SystemStatusPage() {
           ) : (
             <div className="small text-secondary mb-0">
               {isAuthenticated && isStaff
-                ? 'Click "Run Security Audit" to inspect live PostgreSQL RLS policies, trigger status, and RPC privileges.'
-                : 'Sign in as an authorized administrator or teacher to run the live PostgreSQL RLS & privilege audit.'}
+                ? 'Click "Run Security Audit" to inspect live RBAC authorization, answer-key isolation, and database integrity.'
+                : 'Sign in as an authorized administrator or teacher to run the live backend RBAC & integrity audit.'}
             </div>
           )}
         </div>

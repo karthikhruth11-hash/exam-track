@@ -49,7 +49,7 @@ export function ExamSecurityAlertBar({
         </div>
         {!backendAvailable ? (
           <span className="text-warning-emphasis" style={{ fontSize: '0.78rem' }}>
-            Local security mode (run SQL 015 for PostgreSQL audit logging)
+            Local fallback guard (reconnecting to security server...)
           </span>
         ) : (
           <span className="text-muted" style={{ fontSize: '0.78rem' }}>

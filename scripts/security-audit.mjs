@@ -1,15 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { createClient } from '@supabase/supabase-js';
+import { resolveCallerFromSessionToken } from '../server/db/authRepo.mjs';
+import { runTableQuery } from '../server/db/queryEngine.mjs';
+import { executeLocalRpc } from '../server/db/rpcRouter.mjs';
+import { getDatabase } from '../server/db/sqliteDb.mjs';
 
 const ROOT = process.cwd();
 const SRC_DIR = path.join(ROOT, 'src');
-const MIGRATIONS_DIR = path.join(ROOT, 'supabase', 'migrations');
 
-const EXPECTED_TABLES = [
+const PROTECTED_TABLES = [
   'user_roles',
   'students',
+  'staff_profiles',
   'quiz_sets',
   'questions',
   'exam_schedules',
@@ -19,7 +22,6 @@ const EXPECTED_TABLES = [
   'exam_results',
   'result_publications',
   'audit_logs',
-  'staff_profiles',
   'ai_generation_jobs',
   'ai_generated_questions',
   'ai_question_metadata',
@@ -49,31 +51,6 @@ function collectFiles(dir, extensions) {
   return results;
 }
 
-function loadEnvFile(filePath) {
-  const map = {};
-  if (!fs.existsSync(filePath)) {
-    return map;
-  }
-  const raw = fs.readFileSync(filePath, 'utf8');
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) {
-      continue;
-    }
-    const idx = trimmed.indexOf('=');
-    if (idx === -1) {
-      continue;
-    }
-    const key = trimmed.slice(0, idx).trim();
-    let val = trimmed.slice(idx + 1).trim();
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
-    }
-    map[key] = val;
-  }
-  return map;
-}
-
 async function run() {
   const results = [];
   const addCheck = (name, passed, detail) => {
@@ -82,7 +59,7 @@ async function run() {
     console.log(`[${tag}] ${name} — ${detail}`);
   };
 
-  // 1. Scan frontend source for leaked secrets / service-role tokens
+  // 1. Scan frontend source for leaked secrets, service-role keys, or @supabase/supabase-js runtime imports
   const srcFiles = collectFiles(SRC_DIR, ['.js', '.jsx', '.css', '.html']);
   srcFiles.push(path.join(ROOT, 'index.html'));
   const secretPatterns = [
@@ -93,6 +70,7 @@ async function run() {
     /VITE_OPENAI_API_KEY/i,
     /VITE_TAVILY_API_KEY/i,
     /VITE_SERPER_API_KEY/i,
+    /@supabase\/supabase-js/i,
   ];
   const leakedFiles = [];
   for (const file of srcFiles) {
@@ -102,24 +80,27 @@ async function run() {
     }
   }
   addCheck(
-    'Frontend secret scan',
+    'Frontend secret & client scan',
     leakedFiles.length === 0,
     leakedFiles.length === 0
-      ? `Scanned ${srcFiles.length} frontend files; zero service-role or secret tokens found.`
+      ? `Scanned ${srcFiles.length} frontend files; zero secret keys or @supabase/supabase-js imports found.`
       : `Found forbidden pattern in: ${leakedFiles.join(', ')}`,
   );
 
-  // 2. Verify .gitignore excludes .env and build artifacts
+  // 2. Verify .gitignore excludes .env, SQLite data directory, and build artifacts
   const gitignorePath = path.join(ROOT, '.gitignore');
   const gitignore = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : '';
   const ignoresEnv =
-    /^\.env$/m.test(gitignore) && /^\.env\.server$/m.test(gitignore) && /^dist$/m.test(gitignore);
+    /^\.env$/m.test(gitignore) &&
+    /^\.env\.server$/m.test(gitignore) &&
+    /^dist$/m.test(gitignore) &&
+    /^data\/$/m.test(gitignore);
   addCheck(
     'Git ignore hygiene',
     ignoresEnv,
     ignoresEnv
-      ? '.env, .env.server, and dist are properly excluded from Git.'
-      : '.env, .env.server, or dist missing in .gitignore.',
+      ? '.env, .env.server, dist, and data/ SQLite files are properly excluded from Git.'
+      : '.env, .env.server, dist, or data/ missing in .gitignore.',
   );
 
   // 3. Verify Vercel SPA & security header configuration
@@ -145,128 +126,116 @@ async function run() {
       : 'vercel.json missing or incomplete.',
   );
 
-  // 4. Verify all 12 tables enable Row Level Security in SQL migrations
-  const sqlFiles = collectFiles(MIGRATIONS_DIR, ['.sql']);
-  const combinedSql = sqlFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
-  const missingRls = EXPECTED_TABLES.filter(
-    (tbl) => !new RegExp(`ALTER\\s+TABLE\\s+public\\.${tbl}\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`, 'i').test(combinedSql),
+  // 4. Verify database engine initializes cleanly in isolated memory with full RBAC lockdown
+  const memDb = await getDatabase(':memory:');
+  const anonCaller = await resolveCallerFromSessionToken(memDb, '');
+  const health = await executeLocalRpc(memDb, anonCaller, 'verify_database_health', {});
+  const fkOn = await memDb.areForeignKeysEnforced();
+  const setRows = await memDb.all(
+    'SELECT code, title, total_questions, is_active FROM quiz_sets ORDER BY code ASC',
   );
+  const fakeStudentRow = await memDb.get('SELECT COUNT(*) AS c FROM students');
+  const fakeStudentCount = Number(fakeStudentRow?.c || 0);
+  const baselineSetsOk =
+    setRows.length === 3 &&
+    ['SET_A', 'SET_B', 'SET_C'].every((code) =>
+      setRows.some((r) => r.code === code && r.total_questions === 20 && r.is_active === 1),
+    ) &&
+    fakeStudentCount === 0;
+
   addCheck(
-    'SQL RLS enablement coverage',
-    missingRls.length === 0,
-    missingRls.length === 0
-      ? `All ${EXPECTED_TABLES.length} tables explicitly enable Row Level Security.`
-      : `Missing RLS SQL on: ${missingRls.join(', ')}`,
+    'Database schema & baseline question sets',
+    Boolean(health?.schema_ready) && fkOn && baselineSetsOk,
+    `Tables verified: ${health?.tables_found}/${health?.expected_tables}, foreign_keys=${fkOn}, sets=${setRows
+      .map((s) => `${s.code}:${s.total_questions}`)
+      .join(', ')}, pre-seeded students=${fakeStudentCount}`,
   );
 
-  // 5. Verify live anonymous RLS lockdown if --live flag is passed
+  let exposedTables = [];
+  for (const tbl of PROTECTED_TABLES) {
+    try {
+      await runTableQuery(memDb, anonCaller, { table: tbl, columns: 'id', limit: 1 });
+      exposedTables.push(tbl);
+    } catch {
+      // Expected 401/403 rejection
+    }
+  }
+  addCheck(
+    'Anonymous table query isolation',
+    exposedTables.length === 0,
+    exposedTables.length === 0
+      ? `Anonymous caller rejected across all ${PROTECTED_TABLES.length} protected tables.`
+      : `Anonymous caller unexpectedly queried: ${exposedTables.join(', ')}`,
+  );
+
+  const restrictedRpcs = [
+    ['admin_get_dashboard_overview', {}],
+    ['admin_get_exam_results', { p_exam_schedule_id: '00000000-0000-0000-0000-000000000000' }],
+    ['student_get_published_results', {}],
+    ['get_exam_leaderboard', {}],
+    ['admin_run_security_audit', {}],
+  ];
+  const allowedAnonRpcs = [];
+  for (const [fn, params] of restrictedRpcs) {
+    try {
+      await executeLocalRpc(memDb, anonCaller, fn, params);
+      allowedAnonRpcs.push(fn);
+    } catch {
+      // Expected rejection
+    }
+  }
+  addCheck(
+    'Anonymous RPC lockdown',
+    allowedAnonRpcs.length === 0,
+    allowedAnonRpcs.length === 0
+      ? `All ${restrictedRpcs.length} restricted RPCs rejected unauthenticated callers.`
+      : `RPC(s) unexpectedly allowed anonymous access: ${allowedAnonRpcs.join(', ')}`,
+  );
+
+  // Verify credential hygiene: primary super admin password is scrypt-hashed, never plaintext
+  const superRow = await memDb.get(
+    "SELECT email, password_hash FROM app_users WHERE email = 'karthikhruth@gmail.com'",
+  );
+  const isScrypt = Boolean(superRow?.password_hash?.startsWith('scrypt$'));
+  addCheck(
+    'Password encryption hygiene (scrypt)',
+    isScrypt,
+    isScrypt
+      ? 'Super Admin and user accounts store salted scrypt digests only.'
+      : 'Password hash format validation failed.',
+  );
+
+  // 5. Optional live local HTTP server probe when --live flag is passed
   if (process.argv.includes('--live')) {
-    const env = { ...loadEnvFile(path.join(ROOT, '.env')), ...process.env };
-    const url = env.VITE_SUPABASE_URL;
-    const anonKey = env.VITE_SUPABASE_ANON_KEY;
-
-    if (!url || !anonKey) {
-      addCheck('Live Supabase RLS probe', false, 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.');
-    } else {
-      const anon = createClient(url, anonKey, {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: {
-          fetch: (input, init = {}) =>
-            fetch(input, { ...init, signal: init.signal || AbortSignal.timeout(8000) }),
-        },
+    const port = Number(process.env.AI_SERVER_PORT || 8787);
+    const baseUrl = `http://127.0.0.1:${port}`;
+    try {
+      const healthRes = await fetch(`${baseUrl}/api/health`, {
+        signal: AbortSignal.timeout(5000),
       });
-
-      let exposedRows = 0;
-      let queryErrored = false;
-      const exposedTables = [];
-      for (const tbl of EXPECTED_TABLES) {
-        const { data, error } = await anon.from(tbl).select('id').limit(1);
-        if (error) {
-          // Permission denied or RLS rejection is also safe, as long as zero rows returned
-          continue;
-        }
-        if (Array.isArray(data) && data.length > 0) {
-          exposedRows += data.length;
-          exposedTables.push(tbl);
-          queryErrored = true;
-        }
-      }
+      const healthJson = await healthRes.json();
       addCheck(
-        'Live anon SELECT isolation across all 12 tables',
-        !queryErrored && exposedRows === 0,
-        !queryErrored && exposedRows === 0
-          ? `Anonymous client returned 0 rows across all ${EXPECTED_TABLES.length} protected tables.`
-          : `Anonymous client unexpectedly read ${exposedRows} row(s) from: ${exposedTables.join(', ')}.`,
+        'Live Node backend health (/api/health)',
+        Boolean(healthRes.ok && healthJson?.ok && ['sqlite', 'postgres'].includes(healthJson?.database)),
+        `HTTP ${healthRes.status}, engine=${healthJson?.engine}, quizSets=${healthJson?.quizSets}`,
       );
 
-      // Verify anonymous user cannot write to protected tables
-      const { error: insertResErr } = await anon.from('exam_results').insert({ marks_obtained: 20 });
-      const { error: insertAssignErr } = await anon
-        .from('student_assignments')
-        .insert({ is_locked: false });
-      const { error: insertQErr } = await anon
-        .from('questions')
-        .insert({ question_text: 'probe' });
-      const writesBlocked = Boolean(insertResErr) && Boolean(insertAssignErr) && Boolean(insertQErr);
+      const anonQueryRes = await fetch(`${baseUrl}/api/query`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ table: 'questions', columns: '*' }),
+        signal: AbortSignal.timeout(5000),
+      });
       addCheck(
-        'Live anon INSERT blocks (exam_results, student_assignments, questions)',
-        writesBlocked,
-        writesBlocked
-          ? 'All 3 unauthorized write probes rejected by Row Level Security.'
-          : 'One or more anonymous inserts were not rejected!',
+        'Live HTTP /api/query anonymous rejection',
+        anonQueryRes.status === 401 || anonQueryRes.status === 403,
+        `Rejected anonymous query cleanly with HTTP ${anonQueryRes.status}.`,
       );
-
-      // Verify anonymous user cannot execute staff, exam, or leaderboard RPCs
-      const rpcProbes = [
-        ['admin_get_dashboard_overview', {}],
-        ['admin_get_exam_results', { p_exam_schedule_id: '00000000-0000-0000-0000-000000000000' }],
-        ['student_get_published_results', {}],
-        ['get_exam_leaderboard', {}],
-      ];
-      const allowedRpcs = [];
-      const rpcDetails = [];
-      for (const [fn, params] of rpcProbes) {
-        const { error: rpcErr } = await anon.rpc(fn, params);
-        if (!rpcErr) {
-          allowedRpcs.push(fn);
-        } else {
-          rpcDetails.push(`${fn}: ${rpcErr.message}`);
-        }
-      }
+    } catch (err) {
       addCheck(
-        'Live anon RPC rejection (staff, student, leaderboard)',
-        allowedRpcs.length === 0,
-        allowedRpcs.length === 0
-          ? `All ${rpcProbes.length} RPC probes rejected (${rpcDetails[0]}).`
-          : `RPC(s) unexpectedly allowed anon access: ${allowedRpcs.join(', ')}`,
-      );
-
-      // Check whether Migration 012 is active at the PostgreSQL schema privilege layer
-      const { error: auditRpcErr } = await anon.rpc('admin_run_security_audit');
-      const m012Locked = Boolean(
-        auditRpcErr && /permission denied|must be/i.test(auditRpcErr.message || ''),
-      );
-      const m012Missing = Boolean(
-        auditRpcErr && /could not find the function|does not exist/i.test(auditRpcErr.message || ''),
-      );
-      addCheck(
-        'Live Migration 012 (Privilege Lockdown & Security Audit RPC)',
-        m012Locked,
-        m012Locked
-          ? `Confirmed active (${auditRpcErr.message}).`
-          : m012Missing
-            ? 'Not yet applied in Supabase SQL Editor — run supabase/migrations/012_security_hardening_and_audit.sql.'
-            : `Unexpected state: ${auditRpcErr?.message || 'allowed anon caller'}`,
-      );
-
-      // Verify public health check succeeds
-      const { data: healthData, error: healthErr } = await anon.rpc('verify_database_health');
-      addCheck(
-        'Live database schema health RPC',
-        !healthErr && Boolean(healthData?.schema_ready),
-        !healthErr && healthData?.schema_ready
-          ? `Verified ${healthData.tables_found}/${healthData.expected_tables} core tables & ${healthData.quiz_set_count} quiz sets.`
-          : healthErr?.message || 'Schema health check incomplete.',
+        'Live local Node backend probe',
+        false,
+        `Unable to reach ${baseUrl}: ${err?.message || 'server offline'}`,
       );
     }
   }

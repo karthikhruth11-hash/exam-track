@@ -1,21 +1,21 @@
+import { getManualSessionToken } from '@/lib/manualSessionStorage';
 import { supabase } from '@/lib/supabaseClient';
 
 const RAW_AI_API_BASE = (import.meta.env.VITE_AI_API_BASE || '').trim().replace(/\/+$/, '');
 
 export function ensureSupabaseClient() {
   if (!supabase) {
-    throw new Error('Supabase client is not configured.');
+    throw new Error('Local database client is not initialized.');
   }
   return supabase;
 }
 
 export async function getAccessToken() {
-  const client = ensureSupabaseClient();
-  const { data, error } = await client.auth.getSession();
-  if (error || !data?.session?.access_token) {
+  const token = getManualSessionToken();
+  if (!token) {
     throw new Error('Active authenticated session required.');
   }
-  return data.session.access_token;
+  return token;
 }
 
 function buildApiUrl(endpointName) {
@@ -23,29 +23,27 @@ function buildApiUrl(endpointName) {
 }
 
 /**
- * Invokes an AI or Security backend endpoint across:
- * 1) Local Node server (/api/* via Vite proxy) or configured VITE_AI_API_BASE / Vercel API
- * 2) Supabase Edge Functions fallback (supabase.functions.invoke) for static deployments
+ * Invokes an AI, Admin, or Security backend endpoint on the local Node.js server (/api/*)
+ * or configured VITE_AI_API_BASE.
  */
 export async function invokeBackendEndpoint(
   endpointName,
   payload = {},
   { timeoutMs = 180000 } = {},
 ) {
-  const client = ensureSupabaseClient();
   const token = await getAccessToken();
-
-  let apiReachable = false;
-  let apiFailureReason = null;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
+  let apiReachable = false;
+  let apiFailureReason;
   try {
     const res = await fetch(buildApiUrl(endpointName), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
+        'x-client-info': `examtrack-web/2.0;session=${token}`,
       },
       body: JSON.stringify(payload || {}),
       signal: controller.signal,
@@ -62,9 +60,9 @@ export async function invokeBackendEndpoint(
     }
 
     if (res.status === 404) {
-      // Static deploy without /api routes: continue to Supabase Edge Function fallback.
+      apiFailureReason = `Backend endpoint /api/${endpointName} was not found (HTTP 404). Ensure the Node backend server ("npm run dev" or "npm run ai:server") is running.`;
     } else if (res.status === 502 || res.status === 503 || res.status === 504) {
-      apiFailureReason = `Local/API backend server is unreachable or restarting for /api/${endpointName} (HTTP ${res.status}). Ensure "npm run dev" or "npm run ai:server" is running and try again.`;
+      apiFailureReason = `Local backend server is unreachable or restarting for /api/${endpointName} (HTTP ${res.status}). Ensure "npm run dev" or "npm run ai:server" is running and try again.`;
     } else {
       apiReachable = true;
       throw new Error(`Unexpected response from /api/${endpointName} (HTTP ${res.status}).`);
@@ -82,37 +80,37 @@ export async function invokeBackendEndpoint(
     clearTimeout(timeoutId);
   }
 
-  const { data: edgeData, error: edgeErr } = await client.functions.invoke(endpointName, {
-    body: payload || {},
-  });
-
-  if (edgeErr) {
-    if (apiFailureReason) {
-      throw new Error(apiFailureReason);
-    }
-    throw new Error(
-      edgeErr.message ||
-        `Backend endpoint (${endpointName}) is not reachable yet. Run locally with "npm run dev" or deploy Supabase Edge Functions / Vercel API.`,
-    );
-  }
-
-  if (edgeData?.ok === false) {
-    throw new Error(edgeData.error || 'Backend Edge Function returned an error.');
-  }
-
-  return edgeData?.data ?? edgeData;
+  throw new Error(
+    apiFailureReason ||
+      `Backend endpoint (/api/${endpointName}) is not reachable. Start the local server with "npm run dev".`,
+  );
 }
 
 /**
- * Checks whether local/Vercel /api/ai-health or Supabase Edge Function ai-health is reachable and configured.
+ * Checks whether local /api/ai-health is reachable and configured with AI providers.
  */
 export async function checkBackendHealthStatus() {
-  const client = ensureSupabaseClient();
-  const token = await getAccessToken();
+  let token;
+  try {
+    token = await getAccessToken();
+  } catch {
+    return {
+      reachable: false,
+      ready: false,
+      hasGemini: false,
+      hasGroq: false,
+      hasOpenAi: false,
+      hasOllama: false,
+      runtime: 'none',
+    };
+  }
 
   try {
     const res = await fetch(buildApiUrl('ai-health'), {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'x-client-info': `examtrack-web/2.0;session=${token}`,
+      },
     });
     const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
@@ -122,16 +120,7 @@ export async function checkBackendHealthStatus() {
       }
     }
   } catch {
-    // Ignore and check Supabase Edge Function fallback cleanly
-  }
-
-  try {
-    const { data, error } = await client.functions.invoke('ai-health', { body: {} });
-    if (!error && data?.ok) {
-      return { reachable: true, ...data };
-    }
-  } catch {
-    // Neither backend reachable yet
+    // Local backend not reachable yet
   }
 
   return {

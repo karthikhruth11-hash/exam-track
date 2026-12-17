@@ -25,8 +25,12 @@ export default async function handler(req, res) {
   }
 
   try {
-    const auth = await authenticateSupabaseCaller(req.headers?.authorization, process.env);
-    const rest = createAuthedSupabaseClient(auth);
+    const auth = await authenticateSupabaseCaller(
+      req.headers?.authorization,
+      process.env,
+      req.headers?.['x-client-info'] || '',
+    );
+    const rest = await createAuthedSupabaseClient(auth);
     await requireStaffCaller(rest);
     const summary = buildProviderHealthSummary(process.env);
     res.statusCode = 200;

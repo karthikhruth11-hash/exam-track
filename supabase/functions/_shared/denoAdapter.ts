@@ -12,6 +12,7 @@ const CORS_HEADERS = {
 export function serveEdgeWorkflow(
   workflowFn: (ctx: {
     rest: ReturnType<typeof createAuthedSupabaseClient>;
+    auth: Awaited<ReturnType<typeof authenticateSupabaseCaller>>;
     authHeader: string | null;
     env: Record<string, string>;
     body: Record<string, unknown>;
@@ -35,12 +36,13 @@ export function serveEdgeWorkflow(
 
     try {
       const authHeader = req.headers.get('authorization');
-      const auth = await authenticateSupabaseCaller(authHeader, env);
+      const clientInfoHeader = req.headers.get('x-client-info') || '';
+      const auth = await authenticateSupabaseCaller(authHeader, env, clientInfoHeader);
       const rest = createAuthedSupabaseClient(auth);
       const body = await req.json().catch(() => ({}));
       body.createdBy = auth.user.id;
 
-      const data = await workflowFn({ rest, authHeader, env, body });
+      const data = await workflowFn({ rest, auth, authHeader, env, body });
       return new Response(JSON.stringify({ ok: true, data }), {
         status: 200,
         headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },

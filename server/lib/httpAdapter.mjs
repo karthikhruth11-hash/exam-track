@@ -1,5 +1,5 @@
 /**
- * Shared Node.js / Vercel Serverless HTTP request adapter for AI backend endpoints.
+ * Shared Node.js HTTP request adapter for local database, AI, security, and admin endpoints.
  */
 import process from 'node:process';
 import {
@@ -7,7 +7,19 @@ import {
   createAuthedSupabaseClient,
 } from '../../supabase/functions/_shared/supabaseAuthClient.mjs';
 
-async function readJsonBody(req) {
+export function setCorsHeaders(res, methods = 'GET, POST, OPTIONS') {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'authorization, x-client-info, apikey, content-type');
+  res.setHeader('Access-Control-Allow-Methods', methods);
+}
+
+export function sendJson(res, statusCode, payload) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(payload));
+}
+
+export async function readJsonBody(req) {
   if (req.body && typeof req.body === 'object') {
     return req.body;
   }
@@ -31,11 +43,13 @@ async function readJsonBody(req) {
   return JSON.parse(raw);
 }
 
-export function createVercelOrNodeHandler(workflowHandler, extraEnv = {}) {
+export function createVercelOrNodeHandler(
+  workflowHandler,
+  extraEnv = {},
+  { requireAuth = true } = {},
+) {
   return async function handler(req, res) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'authorization, x-client-info, apikey, content-type');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    setCorsHeaders(res, 'POST, OPTIONS');
 
     if (req.method === 'OPTIONS') {
       res.statusCode = 204;
@@ -44,40 +58,41 @@ export function createVercelOrNodeHandler(workflowHandler, extraEnv = {}) {
     }
 
     if (req.method !== 'POST') {
-      res.statusCode = 405;
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ error: 'Method Not Allowed. Use POST.' }));
+      sendJson(res, 405, { error: 'Method Not Allowed. Use POST.' });
       return;
     }
 
     const env = { ...process.env, ...extraEnv };
+    const authHeader = req.headers?.authorization || '';
+    const clientInfoHeader = req.headers?.['x-client-info'] || '';
 
     try {
-      const auth = await authenticateSupabaseCaller(req.headers?.authorization, env);
-      const rest = createAuthedSupabaseClient(auth);
       const body = await readJsonBody(req);
-      body.createdBy = auth.user.id;
+      let auth = null;
+      let rest = null;
+
+      if (requireAuth) {
+        auth = await authenticateSupabaseCaller(authHeader, env, clientInfoHeader);
+        rest = await createAuthedSupabaseClient(auth);
+        body.createdBy = auth.user.id;
+      }
 
       const result = await workflowHandler({
         rest,
-        authHeader: req.headers?.authorization,
+        auth,
+        authHeader,
+        clientInfoHeader,
         env,
         body,
       });
 
-      res.statusCode = 200;
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ ok: true, data: result }));
+      sendJson(res, 200, { ok: true, data: result });
     } catch (err) {
       const statusCode = err?.statusCode || 400;
-      res.statusCode = statusCode;
-      res.setHeader('Content-Type', 'application/json');
-      res.end(
-        JSON.stringify({
-          ok: false,
-          error: err?.message || 'AI workflow error occurred.',
-        }),
-      );
+      sendJson(res, statusCode, {
+        ok: false,
+        error: err?.message || 'Backend workflow error occurred.',
+      });
     }
   };
 }

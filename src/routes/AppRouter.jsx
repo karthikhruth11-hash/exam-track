@@ -16,8 +16,11 @@ import { AdminRegisterPage } from '@/pages/admin/AdminRegisterPage';
 import { AdminResultsPage } from '@/pages/admin/AdminResultsPage';
 import { AdminSecurityPage } from '@/pages/admin/AdminSecurityPage';
 import { AdminStudentsPage } from '@/pages/admin/AdminStudentsPage';
+import { AdminUsersPage } from '@/pages/admin/AdminUsersPage';
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
 import { StudentAnalyticsPage } from '@/pages/student/StudentAnalyticsPage';
 import { StudentDashboardPage } from '@/pages/student/StudentDashboardPage';
 import { StudentExamPage } from '@/pages/student/StudentExamPage';
@@ -48,6 +51,8 @@ export function AppRouter() {
               <Route path="/system-status" element={<SystemStatusPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/admin/register" element={<AdminRegisterPage />} />
 
@@ -145,6 +150,14 @@ export function AppRouter() {
                 element={
                   <ProtectedRoute allowedRoles={['super_admin']}>
                     <AdminAccessPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/users"
+                element={
+                  <ProtectedRoute allowedRoles={['super_admin', 'admin']}>
+                    <AdminUsersPage />
                   </ProtectedRoute>
                 }
               />

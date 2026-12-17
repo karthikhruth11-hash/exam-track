@@ -130,7 +130,7 @@ export function AdminAiGeneratorPage() {
       .catch(() => {
         if (!cancelled) {
           setMaterialsError(
-            'To save Subject PDFs permanently, run SQL migration 014_ai_subject_pdf_library.sql in Supabase SQL Editor.',
+            'Subject PDF library is temporarily unavailable. Verify backend API connectivity.',
           );
         }
       });
@@ -394,15 +394,13 @@ export function AdminAiGeneratorPage() {
                   {health.runtime}), but no AI provider (<code>GEMINI_API_KEY</code>,{' '}
                   <code>GROQ_API_KEY</code>, <code>OPENAI_API_KEY</code>, or{' '}
                   <code>OLLAMA_BASE_URL</code> / <code>OLLAMA_API_KEY</code>) is configured in server
-                  environment secrets (<code>.env.server</code> locally or Supabase Edge Function /
-                  Vercel secrets).
+                  environment secrets (<code>.env.server</code>).
                 </>
               ) : (
                 <>
-                  <strong>AI Backend Not Started:</strong> Start the local AI server with{' '}
-                  <code>npm run ai:server</code> (with your key in <code>.env.server</code>) or
-                  deploy the Supabase Edge Functions (<code>ai-quiz-engine</code>,{' '}
-                  <code>ai-answer-mentor</code>).
+                  <strong>AI Backend Unreachable:</strong> Verify deployed <code>/api</code> functions
+                  and server environment variables (or run <code>npm run dev</code> locally with{' '}
+                  <code>.env.server</code>).
                 </>
               )}
             </div>

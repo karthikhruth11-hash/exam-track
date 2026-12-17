@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { StudentDetailsModal } from '@/components/admin/students/StudentDetailsModal';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { AdminLayout } from '@/components/layout/AdminLayout';
+import { useAuth } from '@/hooks/useAuth';
 import { fetchStudents, updateStudentVerificationStatus } from '@/services/adminService';
 
 const STATUS_BADGE_MAP = {
@@ -55,6 +57,8 @@ function formatDateTime(value) {
  * Admin Student Management module for viewing, searching, approving, rejecting, suspending, and reactivating students.
  */
 export function AdminStudentsPage() {
+  const { role } = useAuth();
+  const canManageAccounts = role === 'super_admin' || role === 'admin';
   const [searchTerm, setSearchTerm] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -218,15 +222,23 @@ export function AdminStudentsPage() {
           title="Registered Students Directory"
           description="Search students by name or roll number, review registration details, and approve, reject, suspend, or reactivate accounts."
           actions={
-            <button
-              type="button"
-              className="btn btn-outline-primary fw-semibold"
-              onClick={() => loadStudents(appliedSearch, statusFilter)}
-              disabled={studentsState.loading}
-            >
-              <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
-              Refresh List
-            </button>
+            <div className="d-flex flex-wrap gap-2">
+              {canManageAccounts ? (
+                <Link to="/admin/users" className="btn btn-primary fw-semibold">
+                  <i className="bi bi-person-gear me-2" aria-hidden="true" />
+                  User Lifecycle Console
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn-outline-primary fw-semibold"
+                onClick={() => loadStudents(appliedSearch, statusFilter)}
+                disabled={studentsState.loading}
+              >
+                <i className="bi bi-arrow-clockwise me-2" aria-hidden="true" />
+                Refresh List
+              </button>
+            </div>
           }
         />
 
@@ -367,7 +379,7 @@ export function AdminStudentsPage() {
                               Details
                             </button>
 
-                            {student.status === 'pending_approval' ? (
+                            {canManageAccounts && student.status === 'pending_approval' ? (
                               <>
                                 <button
                                   type="button"
@@ -386,7 +398,7 @@ export function AdminStudentsPage() {
                               </>
                             ) : null}
 
-                            {student.status === 'approved' ? (
+                            {canManageAccounts && student.status === 'approved' ? (
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-warning text-dark"
@@ -396,7 +408,7 @@ export function AdminStudentsPage() {
                               </button>
                             ) : null}
 
-                            {student.status === 'rejected' ? (
+                            {canManageAccounts && student.status === 'rejected' ? (
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-success"
@@ -406,7 +418,7 @@ export function AdminStudentsPage() {
                               </button>
                             ) : null}
 
-                            {student.status === 'suspended' ? (
+                            {canManageAccounts && student.status === 'suspended' ? (
                               <button
                                 type="button"
                                 className="btn btn-sm btn-success"

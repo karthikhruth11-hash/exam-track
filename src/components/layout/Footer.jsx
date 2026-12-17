@@ -14,7 +14,7 @@ export function Footer() {
           <span className="d-none d-sm-inline text-muted"> &middot; {APP_CONFIG.version}</span>
         </div>
         <div className="text-muted small">
-          &copy; {currentYear} Academic Assessment Platform &middot; React, Bootstrap 5 &amp; Supabase
+          &copy; {currentYear} Academic Assessment Platform &middot; React, Bootstrap 5 &amp; PostgreSQL
         </div>
       </div>
     </footer>

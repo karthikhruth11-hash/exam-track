@@ -124,10 +124,9 @@ export function AdminSecurityAlertsPanel() {
       {state.phase2Missing ? (
         <div className="p-4">
           <div className="alert alert-warning mb-0 small">
-            <strong>Phase 2 Migration Pending:</strong> Run{' '}
-            <code>supabase/migrations/016_enterprise_exam_security_phase2.sql</code> in your
-            Supabase SQL Editor to activate persistent alerts, session hijack locks, rate limiting,
-            and AI risk classification storage.
+            <strong>Security Backend Offline:</strong> Restart the local backend server using{' '}
+            <code>npm run dev</code> or <code>npm run ai:server</code> to load persistent alerts,
+            session hijack locks, rate limiting, and AI risk classification logs.
           </div>
         </div>
       ) : state.error ? (

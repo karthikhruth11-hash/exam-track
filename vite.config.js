@@ -21,9 +21,6 @@ export default defineConfig({
             if (id.includes('recharts') || id.includes('d3-')) {
               return 'vendor-charts';
             }
-            if (id.includes('@supabase')) {
-              return 'vendor-supabase';
-            }
             if (id.includes('react-router') || id.includes('react-dom') || id.includes('/react/')) {
               return 'vendor-react';
             }

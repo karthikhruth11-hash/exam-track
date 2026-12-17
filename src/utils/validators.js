@@ -101,9 +101,23 @@ export function validateRegistrationForm(values) {
   return { isValid, errors };
 }
 
-export function validateLoginForm(values) {
+export function validateLoginIdentifier(value, label = 'Email Address or Roll Number') {
+  const clean = String(value || '').trim();
+  if (!clean) {
+    return `${label} is required.`;
+  }
+  if (clean.includes('@')) {
+    return validateEmail(clean);
+  }
+  if (clean.length < 2 || clean.length > 30 || !ROLL_NUMBER_REGEX.test(clean)) {
+    return `Enter a valid Email Address or ${label.toLowerCase()}.`;
+  }
+  return '';
+}
+
+export function validateLoginForm(values, identifierLabel = 'Email Address or Roll Number') {
   const errors = {
-    email: validateEmail(values.email),
+    email: validateLoginIdentifier(values.email, identifierLabel),
     password: values.password ? '' : 'Password is required.',
   };
 

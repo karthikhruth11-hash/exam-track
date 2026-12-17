@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
+import { BotProtectionField } from '@/components/auth/BotProtectionField';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { useAuth } from '@/hooks/useAuth';
 import { registerStaffRequest } from '@/services/authService';
@@ -21,13 +22,21 @@ const INITIAL_FORM = {
  */
 export function AdminRegisterPage() {
   const { loading: authLoading, isAuthenticated, role } = useAuth();
+  const submitLockRef = useRef(false);
   const [formValues, setFormValues] = useState(INITIAL_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
+
+  const handleCaptchaTokenChange = useCallback((token) => {
+    setCaptchaToken(token || '');
+  }, []);
 
   if (!authLoading && isAuthenticated && !submittedResult) {
     if (role === 'super_admin' || role === 'admin' || role === 'teacher') {
@@ -51,6 +60,10 @@ export function AdminRegisterPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submitLockRef.current || submitting) {
+      return;
+    }
+
     setServerError('');
 
     const validation = validateStaffRegistrationForm(formValues);
@@ -59,19 +72,27 @@ export function AdminRegisterPage() {
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
-      const res = await registerStaffRequest(formValues);
+      const res = await registerStaffRequest({
+        ...formValues,
+        captchaToken,
+        honeypot,
+      });
       setSubmittedResult(res.staffSummary);
       setFormValues(INITIAL_FORM);
       setFieldErrors({});
+      setHoneypot('');
     } catch (error) {
       if (error.fieldErrors) {
         setFieldErrors((prev) => ({ ...prev, ...error.fieldErrors }));
       }
+      setCaptchaResetSignal((prev) => prev + 1);
       setServerError(error.message || 'Unable to submit faculty/admin registration.');
     } finally {
       setSubmitting(false);
+      submitLockRef.current = false;
     }
   }
 
@@ -356,6 +377,13 @@ export function AdminRegisterPage() {
                 </div>
               </div>
             </div>
+
+            <BotProtectionField
+              honeypotValue={honeypot}
+              onHoneypotChange={setHoneypot}
+              onCaptchaTokenChange={handleCaptchaTokenChange}
+              resetSignal={captchaResetSignal}
+            />
 
             <div className="d-grid mt-4">
               <button

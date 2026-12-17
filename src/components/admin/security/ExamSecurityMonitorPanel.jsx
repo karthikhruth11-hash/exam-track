@@ -177,9 +177,9 @@ export function ExamSecurityMonitorPanel({
       {rowsState.migrationMissing ? (
         <div className="p-4">
           <div className="alert alert-warning mb-0 small">
-            <strong>Database Migration Pending:</strong> Run{' '}
-            <code>supabase/migrations/015_dynamic_exam_security_protocol.sql</code> in your Supabase
-            SQL Editor to activate persistent server-side security monitoring and violation logs.
+            <strong>Security Monitor Offline:</strong> Restart the local backend server using{' '}
+            <code>npm run dev</code> or <code>npm run ai:server</code> to load persistent
+            server-side security monitoring and violation logs.
           </div>
         </div>
       ) : (

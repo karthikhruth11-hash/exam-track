@@ -11,6 +11,12 @@ node_modules
 dist
 dist-ssr
 
+# Local SQLite Database Files
+data/
+*.db
+*.db-wal
+*.db-shm
+
 # Environment Variables (Keep secrets out of Git)
 .env
 .env.local
@@ -38,3 +44,6 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+.vercel
+.env*

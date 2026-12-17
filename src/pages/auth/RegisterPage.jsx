@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
+import { BotProtectionField } from '@/components/auth/BotProtectionField';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { useAuth } from '@/hooks/useAuth';
 import { registerStudent } from '@/services/authService';
+import { getAuthCooldownSeconds } from '@/utils/authRateLimiter';
 import { validateRegistrationForm } from '@/utils/validators';
 
 const INITIAL_FORM = {
@@ -18,13 +20,33 @@ const INITIAL_FORM = {
  */
 export function RegisterPage() {
   const { loading: authLoading, isAuthenticated, role, refreshProfile } = useAuth();
+  const submitLockRef = useRef(false);
   const [formValues, setFormValues] = useState(INITIAL_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(() =>
+    getAuthCooldownSeconds('student_signup'),
+  );
+  const [honeypot, setHoneypot] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [registrationResult, setRegistrationResult] = useState(null);
+
+  const handleCaptchaTokenChange = useCallback((token) => {
+    setCaptchaToken(token || '');
+  }, []);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return undefined;
+    const timer = window.setTimeout(
+      () => setCooldownSeconds(getAuthCooldownSeconds('student_signup')),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [cooldownSeconds]);
 
   if (!authLoading && isAuthenticated && !registrationResult) {
     return <Navigate to={role === 'student' ? '/student' : '/'} replace />;
@@ -43,6 +65,17 @@ export function RegisterPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submitLockRef.current || submitting) {
+      return;
+    }
+
+    const activeCooldown = getAuthCooldownSeconds('student_signup');
+    if (activeCooldown > 0) {
+      setCooldownSeconds(activeCooldown);
+      setServerError('Too many registration attempts. Please wait before trying again.');
+      return;
+    }
+
     setServerError('');
 
     const validation = validateRegistrationForm(formValues);
@@ -51,12 +84,18 @@ export function RegisterPage() {
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
-      const result = await registerStudent(formValues);
+      const result = await registerStudent({
+        ...formValues,
+        captchaToken,
+        honeypot,
+      });
       setRegistrationResult(result);
       setFormValues(INITIAL_FORM);
       setFieldErrors({});
+      setHoneypot('');
       if (result.session) {
         await refreshProfile();
       }
@@ -64,14 +103,23 @@ export function RegisterPage() {
       if (error.fieldErrors) {
         setFieldErrors((prev) => ({ ...prev, ...error.fieldErrors }));
       }
-      setServerError(error.message || 'Unable to complete registration.');
+      if (error.retryAfterSeconds) {
+        setCooldownSeconds(error.retryAfterSeconds);
+      } else {
+        setCooldownSeconds(getAuthCooldownSeconds('student_signup'));
+      }
+      setCaptchaResetSignal((prev) => prev + 1);
+      setServerError(
+        error.message || 'Unable to complete registration. Please check your connection and try again.',
+      );
     } finally {
       setSubmitting(false);
+      submitLockRef.current = false;
     }
   }
 
   if (registrationResult) {
-    const { studentSummary, needsEmailConfirmation } = registrationResult;
+    const { studentSummary } = registrationResult;
 
     return (
       <div className="row justify-content-center">
@@ -85,7 +133,7 @@ export function RegisterPage() {
                 <div>
                   <h1 className="h4 fw-bold mb-1">Registration Submitted</h1>
                   <p className="text-secondary small mb-0">
-                    Your student record has been securely created in PostgreSQL.
+                    Your student account has been saved in PostgreSQL.
                   </p>
                 </div>
               </div>
@@ -110,37 +158,19 @@ export function RegisterPage() {
               </dl>
             </div>
 
-            {needsEmailConfirmation ? (
-              <div className="alert alert-info d-flex align-items-start gap-2 mb-4" role="alert">
-                <i className="bi bi-envelope-check mt-1" aria-hidden="true" />
-                <div>
-                  <strong>Verify your email first:</strong> Check your inbox for the Supabase
-                  confirmation email, click the verification link, and then sign in. No separate
-                  administrator approval is needed.
-                </div>
+            <div className="alert alert-success d-flex align-items-start gap-2 mb-4" role="alert">
+              <i className="bi bi-check-circle-fill mt-1" aria-hidden="true" />
+              <div>
+                <strong>Account Active:</strong> Your student account is ready immediately—no
+                email confirmation or administrator approval wait is required.
               </div>
-            ) : (
-              <div className="alert alert-success d-flex align-items-start gap-2 mb-4" role="alert">
-                <i className="bi bi-check-circle-fill mt-1" aria-hidden="true" />
-                <div>
-                  <strong>Account Ready:</strong> Your student account is active immediately—no
-                  administrator approval is required before logging in or taking assigned exams.
-                </div>
-              </div>
-            )}
+            </div>
 
             <div className="d-flex flex-wrap gap-2">
-              {needsEmailConfirmation ? (
-                <Link to="/login" className="btn btn-primary fw-semibold px-4">
-                  <i className="bi bi-box-arrow-in-right me-2" aria-hidden="true" />
-                  Go to Student Login
-                </Link>
-              ) : (
-                <Link to="/student" className="btn btn-primary fw-semibold px-4">
-                  <i className="bi bi-person-badge me-2" aria-hidden="true" />
-                  Open My Student Portal
-                </Link>
-              )}
+              <Link to="/student" className="btn btn-primary fw-semibold px-4">
+                <i className="bi bi-person-badge me-2" aria-hidden="true" />
+                Open My Student Portal
+              </Link>
               <Link to="/" className="btn btn-outline-secondary fw-semibold px-4">
                 Back to Home
               </Link>
@@ -177,16 +207,16 @@ export function RegisterPage() {
               <div>
                 <strong className="d-block text-dark">Encrypted Authentication</strong>
                 <span className="text-secondary">
-                  Passwords are handled securely by Supabase Auth and never stored in plain text.
+                  Passwords are encrypted with salted scrypt inside PostgreSQL and never stored in plain text.
                 </span>
               </div>
             </li>
             <li className="d-flex align-items-start gap-2">
               <i className="bi bi-3-circle-fill text-primary mt-1" aria-hidden="true" />
               <div>
-                <strong className="d-block text-dark">Instant Portal Access</strong>
+                <strong className="d-block text-dark">Instant Student Access</strong>
                 <span className="text-secondary">
-                  Student accounts are approved automatically upon registration for immediate login.
+                  Student accounts activate immediately upon registration without email confirmation waits.
                 </span>
               </div>
             </li>
@@ -339,11 +369,18 @@ export function RegisterPage() {
               </div>
             </div>
 
+            <BotProtectionField
+              honeypotValue={honeypot}
+              onHoneypotChange={setHoneypot}
+              onCaptchaTokenChange={handleCaptchaTokenChange}
+              resetSignal={captchaResetSignal}
+            />
+
             <div className="d-grid mt-4">
               <button
                 type="submit"
                 className="btn btn-primary btn-lg fw-semibold"
-                disabled={submitting}
+                disabled={submitting || cooldownSeconds > 0}
               >
                 {submitting ? (
                   <>
@@ -354,6 +391,8 @@ export function RegisterPage() {
                     />
                     Registering Student Account...
                   </>
+                ) : cooldownSeconds > 0 ? (
+                  `Please wait ${cooldownSeconds}s before retrying...`
                 ) : (
                   <>
                     <i className="bi bi-person-plus me-2" aria-hidden="true" />

@@ -15,11 +15,15 @@
     "security:live": "node scripts/security-audit.mjs --live",
     "test:ai": "node scripts/test-ai-pipeline.mjs",
     "test:security": "node scripts/test-exam-security.mjs",
-    "test:security2": "node scripts/test-exam-security-phase2.mjs"
+    "test:security2": "node scripts/test-exam-security-phase2.mjs",
+    "test:users": "node scripts/test-admin-lifecycle.mjs",
+    "test:auth": "node scripts/test-auth-rate-limit.mjs"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@popperjs/core": "^2.11.8",
     "@supabase/supabase-js": "^2.120.0",
+    "@vercel/functions": "^4.0.3",
     "bootstrap": "^5.3.9",
     "bootstrap-icons": "^1.13.2",
     "react": "^19.3.1",
