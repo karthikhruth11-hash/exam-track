@@ -194,12 +194,14 @@ async function generateBatchOfUniqueQuestions({
 
   const primaryType = getAvailableAiProviders(env).providers[0]?.type;
   const maxBatchSize = primaryType === 'ollama' ? 10 : 20;
-  const maxAttempts = primaryType === 'ollama' ? 4 : 3;
+  const maxAttempts = primaryType === 'ollama' ? 5 : 4;
 
   let attempt = 0;
   while (collected.length < neededCount && attempt < maxAttempts) {
     attempt += 1;
-    const remaining = Math.min(neededCount - collected.length, maxBatchSize);
+    const stillNeeded = neededCount - collected.length;
+    const askWithBuffer = attempt > 1 && stillNeeded <= 4 ? stillNeeded + 2 : stillNeeded;
+    const remaining = Math.min(askWithBuffer, maxBatchSize);
     const avoidSample = [...existingTexts, ...collected.map((c) => c.question_text)]
       .slice(-45)
       .map((t, i) => `${i + 1}. ${t.slice(0, 140)}`)

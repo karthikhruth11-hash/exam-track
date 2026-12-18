@@ -21,36 +21,19 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Check Supabase build configuration
-        id: check_config
-        env:
-          CFG_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
-          CFG_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
-        run: |
-          if [ -n "$CFG_URL" ] && [ -n "$CFG_KEY" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping GitHub Actions overwrite: configure Repository Variables/Secrets VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY or publish via local npm run build:gh-pages."
-          fi
-
       - name: Install dependencies
-        if: steps.check_config.outputs.configured == 'true'
         run: npm ci
 
       - name: Build SPA for GitHub Pages
-        if: steps.check_config.outputs.configured == 'true'
         env:
           VITE_BASE_PATH: /exam-track/
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_AI_API_BASE: ${{ vars.VITE_AI_API_BASE || secrets.VITE_AI_API_BASE }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://examtrack-portal.vercel.app' }}
+          VITE_AI_API_BASE: ${{ vars.VITE_AI_API_BASE || 'https://examtrack-portal.vercel.app' }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY || secrets.VITE_TURNSTILE_SITE_KEY }}
           VITE_APP_NAME: Student Progress Tracking & Online Examination Management System
         run: npm run build:gh-pages
 
       - name: Deploy dist to gh-pages branch
-        if: steps.check_config.outputs.configured == 'true'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
